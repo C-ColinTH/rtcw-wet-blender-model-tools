@@ -433,9 +433,12 @@ def write_locations(fcurves, data_path, locations, frame_start=0):
         frame_start
     """
 
-    fcurve_x = fcurves.new(data_path=data_path, index=0)
-    fcurve_y = fcurves.new(data_path=data_path, index=1)
-    fcurve_z = fcurves.new(data_path=data_path, index=2)
+    fcurve_x = fcurves.find(data_path, index=0) or \
+        fcurves.new(data_path=data_path, index=0)
+    fcurve_y = fcurves.find(data_path, index=1) or \
+        fcurves.new(data_path=data_path, index=1)
+    fcurve_z = fcurves.find(data_path, index=2) or \
+        fcurves.new(data_path=data_path, index=2)
 
     frame_len = len(locations)
 
@@ -461,10 +464,14 @@ def write_quaternions(fcurves, data_path, quaternions, frame_start=0):
         frame_start
     """
 
-    fcurve_w = fcurves.new(data_path=data_path, index=0)
-    fcurve_x = fcurves.new(data_path=data_path, index=1)
-    fcurve_y = fcurves.new(data_path=data_path, index=2)
-    fcurve_z = fcurves.new(data_path=data_path, index=3)
+    fcurve_w = fcurves.find(data_path, index=0) or \
+        fcurves.new(data_path=data_path, index=0)
+    fcurve_x = fcurves.find(data_path, index=1) or \
+        fcurves.new(data_path=data_path, index=1)
+    fcurve_y = fcurves.find(data_path, index=2) or \
+        fcurves.new(data_path=data_path, index=2)
+    fcurve_z = fcurves.find(data_path, index=3) or \
+        fcurves.new(data_path=data_path, index=3)
 
     frame_len = len(quaternions)
 
@@ -492,9 +499,12 @@ def write_eulers(fcurves, data_path, eulers, frame_start=0):
         frame_start
     """
 
-    fcurve_x = fcurves.new(data_path=data_path, index=0)
-    fcurve_y = fcurves.new(data_path=data_path, index=1)
-    fcurve_z = fcurves.new(data_path=data_path, index=2)
+    fcurve_x = fcurves.find(data_path, index=0) or \
+        fcurves.new(data_path=data_path, index=0)
+    fcurve_y = fcurves.find(data_path, index=1) or \
+        fcurves.new(data_path=data_path, index=1)
+    fcurve_z = fcurves.find(data_path, index=2) or \
+        fcurves.new(data_path=data_path, index=2)
 
     frame_len = len(eulers)
 
@@ -520,10 +530,14 @@ def write_axis_angles(fcurves, data_path, axis_angles, frame_start=0):
         frame_start
     """
 
-    fcurve_a = fcurves.new(data_path=data_path, index=0)
-    fcurve_x = fcurves.new(data_path=data_path, index=1)
-    fcurve_y = fcurves.new(data_path=data_path, index=2)
-    fcurve_z = fcurves.new(data_path=data_path, index=3)
+    fcurve_a = fcurves.find(data_path, index=0) or \
+        fcurves.new(data_path=data_path, index=0)
+    fcurve_x = fcurves.find(data_path, index=1) or \
+        fcurves.new(data_path=data_path, index=1)
+    fcurve_y = fcurves.find(data_path, index=2) or \
+        fcurves.new(data_path=data_path, index=2)
+    fcurve_z = fcurves.find(data_path, index=3) or \
+        fcurves.new(data_path=data_path, index=3)
 
     frame_len = len(axis_angles)
 
@@ -551,9 +565,12 @@ def write_scales(fcurves, data_path, scales, frame_start=0):
         frame_start
     """
 
-    fcurve_x = fcurves.new(data_path=data_path, index=0)
-    fcurve_y = fcurves.new(data_path=data_path, index=1)
-    fcurve_z = fcurves.new(data_path=data_path, index=2)
+    fcurve_x = fcurves.find(data_path, index=0) or \
+        fcurves.new(data_path=data_path, index=0)
+    fcurve_y = fcurves.find(data_path, index=1) or \
+        fcurves.new(data_path=data_path, index=1)
+    fcurve_z = fcurves.find(data_path, index=2) or \
+        fcurves.new(data_path=data_path, index=2)
 
     frame_len = len(scales)
 

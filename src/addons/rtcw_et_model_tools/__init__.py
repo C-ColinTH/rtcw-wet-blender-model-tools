@@ -21,8 +21,8 @@
 bl_info = {
     "name": "RtCW/ET Model Tools",
     "author": "Norman Mitschke",
-    "version": (1, 0, 0),
-    "blender": (2, 80, 0),
+    "version": (1, 1, 0),
+    "blender": (4, 0, 0),
     "location": "View3D",
     "description": "RtCW/ET Model Tools for Blender",
     "warning": "",

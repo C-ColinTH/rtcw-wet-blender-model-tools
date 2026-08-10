@@ -60,7 +60,7 @@ def read_pose_bone_lr(armature_object, bone_name, frame_start=0, frame_end=0):
         action = armature_object.animation_data.action
         if action:
 
-            fcurves = action.fcurves
+            fcurves = blender_util_m.get_fcurves(armature_object)
             if not fcurves:
 
                 reporter_m.warning("Action found with no fcurves on armature"
@@ -218,17 +218,10 @@ def _write_pose_bone_lr(armature_object, bone_name, locations, rotations,
 
     elif num_frames > 1:
 
-        if not armature_object.animation_data:
-            armature_object.animation_data_create()
-
-        if not armature_object.animation_data.action:
-            armature_object.animation_data.action = \
-                bpy.data.actions.new(name=armature_object.name)
-
-        fcurves = armature_object.animation_data.action.fcurves
-
         # locations
         data_path = fcurve_m.DP_BONE_LOCATION.format(bone_name)
+        fcurves = blender_util_m.ensure_fcurves(armature_object, data_path,
+                                                index=0)
         fcurve_m.write_locations(fcurves, data_path, locations)
 
         # rotations
@@ -369,7 +362,7 @@ def _add_edit_bones(mdi_skeleton, root_frame, armature_object):
         edit_bone.head = (0, 0, 0)
         edit_bone.tail = (0, 1, 0)
         edit_bone.use_connect = False
-        edit_bone.use_inherit_scale = True
+        edit_bone.inherit_scale = 'FULL'
         edit_bone.use_local_location = True
         edit_bone.use_inherit_rotation = True
 

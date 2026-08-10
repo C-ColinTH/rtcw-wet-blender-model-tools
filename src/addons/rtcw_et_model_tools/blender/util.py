@@ -321,17 +321,96 @@ def build_transforms_ws(collection, frame_start, frame_end):
 
     return transforms
 
+def get_fcurves(blender_object):
+    """Returns the fcurves collection of blender_object's active action, or
+    None if there is no animation data. Supports both the legacy Action data
+    model (Blender < 4.4) and the layered Action data model (Blender >= 4.4).
+
+    Args:
+
+        blender_object
+
+    Returns:
+
+        fcurves or None
+    """
+
+    animation_data = blender_object.animation_data
+    if not animation_data or not animation_data.action:
+        return None
+
+    action = animation_data.action
+
+    if hasattr(action, 'fcurves'):  # legacy action (Blender < 4.4)
+        return action.fcurves
+
+    # layered action (Blender >= 4.4)
+    slot = animation_data.action_slot
+    if not slot:
+        return None
+
+    for layer in action.layers:
+        for strip in layer.strips:
+
+            if strip.type == 'KEYFRAME':
+
+                channelbag = strip.channelbag(slot)
+                if channelbag:
+                    return channelbag.fcurves
+
+    return None
+
+def ensure_fcurves(blender_object, data_path, index=0):
+    """Ensures animation data and an action exist for blender_object, then
+    returns the fcurves collection to write into. On Blender >= 4.4 (layered
+    Action data model) data_path/index are used to anchor the creation of the
+    slot, layer, strip and channelbag; on Blender < 4.4 they are unused.
+
+    Args:
+
+        blender_object
+        data_path
+        index
+
+    Returns:
+
+        fcurves
+    """
+
+    if not blender_object.animation_data:
+        blender_object.animation_data_create()
+
+    animation_data = blender_object.animation_data
+
+    if not animation_data.action:
+        animation_data.action = \
+            bpy.data.actions.new(name=blender_object.name)
+
+    action = animation_data.action
+
+    if hasattr(action, 'fcurves'):  # legacy action (Blender < 4.4)
+        return action.fcurves
+
+    # layered action (Blender >= 4.4)
+    action.fcurve_ensure_for_datablock(blender_object, data_path, index=index)
+    slot = animation_data.action_slot
+
+    for layer in action.layers:
+        for strip in layer.strips:
+
+            if strip.type == 'KEYFRAME':
+
+                channelbag = strip.channelbag(slot)
+                if channelbag:
+                    return channelbag.fcurves
+
+    exception_string = "Could not create animation channels for object" \
+                       " '{}'".format(blender_object.name)
+    raise Exception(exception_string)
+
 def get_active_action_fcurves(blender_object):
 
-    fcurves = None
-
-    if blender_object.animation_data and \
-       blender_object.animation_data.action and \
-       blender_object.animation_data.action.fcurves:
-
-       fcurves = blender_object.animation_data.action.fcurves
-
-    return fcurves
+    return get_fcurves(blender_object)
 
 def rotation_matrix_scaled(matrix, scale):
 
@@ -508,7 +587,7 @@ def read_object_space_lrs(blender_object, frame_start=0, frame_end=0,
         action = blender_object.animation_data.action
         if action:
 
-            fcurves = action.fcurves
+            fcurves = get_fcurves(blender_object)
             if not fcurves:
 
                 reporter_m.warning("Action found with no fcurves on blender"
@@ -636,34 +715,14 @@ def write_object_space_lrs(blender_object, locations=None, rotations=None,
         frame_start
     """
 
-    # ensure there is animation data to write to
-    needs_animation_data = False
-    if locations and len(locations) > 1:
-            needs_animation_data = True
-    if rotations and len(rotations) > 1:
-            needs_animation_data = True
-    if scales and len(scales) > 1:
-            needs_animation_data = True
-
-    if needs_animation_data:
-
-        if not blender_object.animation_data:
-            blender_object.animation_data_create()
-
-        if not blender_object.animation_data.action:
-            blender_object.animation_data.action = \
-                bpy.data.actions.new(name=blender_object.name)
-
-        # TODO check for fcurves?
-
     # locations
     if locations:
 
         num_frames = len(locations)
         if num_frames > 1:
 
-            fcurves = blender_object.animation_data.action.fcurves
             data_path = fcurve_m.DP_LOCATION
+            fcurves = ensure_fcurves(blender_object, data_path, index=0)
             fcurve_m.write_locations(fcurves,
                                      data_path,
                                      locations,
@@ -682,8 +741,8 @@ def write_object_space_lrs(blender_object, locations=None, rotations=None,
         num_frames = len(rotations)
         if num_frames > 1:
 
-            fcurves = blender_object.animation_data.action.fcurves
             data_path = fcurve_m.DP_QUATERNION
+            fcurves = ensure_fcurves(blender_object, data_path, index=0)
 
             quaternions = []
             for rotation in rotations:
@@ -713,8 +772,8 @@ def write_object_space_lrs(blender_object, locations=None, rotations=None,
         num_frames = len(scales)
         if num_frames > 1:
 
-            fcurves = blender_object.animation_data.action.fcurves
             data_path = fcurve_m.DP_SCALE
+            fcurves = ensure_fcurves(blender_object, data_path, index=0)
             fcurve_m.write_scales(fcurves, data_path, scales, frame_start)
 
         elif num_frames == 1:

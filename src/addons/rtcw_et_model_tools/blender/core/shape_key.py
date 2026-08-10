@@ -25,6 +25,7 @@ import bpy
 import mathutils
 
 import rtcw_et_model_tools.blender.core.fcurve as fcurve_m
+import rtcw_et_model_tools.blender.util as blender_util_m
 
 
 # =====================================
@@ -63,8 +64,8 @@ def read_shape_keys(blender_object, frame_start=0, frame_end=0):
     if not is_relative_shape_key:
 
         dp_eval_time = "eval_time"
-        action = shape_key.animation_data.action
-        fcurve_eval_time = action.fcurves.find(dp_eval_time)
+        fcurves = blender_util_m.get_fcurves(shape_key)
+        fcurve_eval_time = fcurves.find(dp_eval_time) if fcurves else None
 
         if not fcurve_eval_time:
             return (vertex_locations, vertex_normals)
