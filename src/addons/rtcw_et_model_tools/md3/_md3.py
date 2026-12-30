@@ -868,7 +868,7 @@ class MD3Header:
     ident = b'IDP3'
     version = 15
     name_len = 64
-    flags = 15
+    flags = 0
 
     def __init__(self, ident, version, name, flags, num_frames, num_tags,
                  num_surfaces, num_skins, ofs_frame_infos, ofs_tags,

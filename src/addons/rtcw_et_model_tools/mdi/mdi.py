@@ -1050,7 +1050,7 @@ class MDIBoundingVolume:
             for num_frame in range(num_frames):
 
                 min_x, min_y, min_z = [sys.float_info.max] * 3
-                max_x, max_y, max_z = [sys.float_info.min] * 3
+                max_x, max_y, max_z = [-sys.float_info.max] * 3
 
                 for mdi_surface in mdi_model.surfaces:
 
@@ -1203,7 +1203,7 @@ class MDIBoundingSphere:
         origin[1] = min_bound_y + ((max_bound_y - min_bound_y) / 2)
         origin[2] = min_bound_z + ((max_bound_z - min_bound_z) / 2)
 
-        radius = (min_bound + origin).length
+        radius = (origin - min_bound).length
 
         mdi_bounding_sphere = MDIBoundingSphere(origin, radius)
 
