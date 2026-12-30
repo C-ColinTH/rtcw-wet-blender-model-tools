@@ -24,6 +24,83 @@
 import os
 
 import bpy
+from bpy.props import CollectionProperty, StringProperty
+from bpy_extras.io_utils import ImportHelper
+
+
+def _selected_paths(operator):
+
+    if operator.files:
+        return [os.path.normpath(os.path.join(operator.directory, file.name))
+                for file in operator.files]
+
+    if operator.filepath:
+        return [os.path.normpath(bpy.path.abspath(operator.filepath))]
+
+    return []
+
+
+def _import_many(operator, label, paths, read_model):
+
+    if not paths:
+        operator.report({'ERROR'}, "No {} files selected".format(label))
+        return {'CANCELLED'}
+
+    import rtcw_et_model_tools.blender.core.collection as collection_m
+    import rtcw_et_model_tools.common.timer as timer_m
+    import rtcw_et_model_tools.common.reporter as reporter_m
+
+    num_imported = 0
+    failures = []
+
+    for file_path in paths:
+
+        reporter_m.reset_state()
+
+        try:
+            if not os.path.isfile(file_path):
+                raise Exception("File not found")
+
+            timer = timer_m.Timer()
+            reporter_m.info("{} import started: {}"
+                            .format(label, file_path))
+
+            mdi_model = read_model(file_path)
+            collection_m.write(mdi_model)
+
+            time = timer.time()
+            num_warnings = len(reporter_m.get_warnings())
+            reporter_m.info("{} import DONE: {} (time={}, warnings={})"
+                            .format(label, file_path, time,
+                                    num_warnings))
+            num_imported += 1
+
+        except Exception as error:
+            reporter_m.exception(error)
+            failures.append((file_path, str(error)))
+
+    num_files = len(paths)
+    if num_imported == num_files:
+        operator.report({'INFO'}, "Imported {} {} file(s)"
+                        .format(num_imported, label))
+        return {'FINISHED'}
+
+    if num_imported:
+        failed_names = ", ".join(
+            os.path.basename(file_path) for file_path, error in failures)
+        operator.report(
+            {'WARNING'},
+            "Imported {}/{} {} file(s); failed: {}"
+            .format(num_imported, num_files, label, failed_names))
+        return {'FINISHED'}
+
+    for file_path, error in failures:
+        operator.report({'ERROR'}, "{}: {}: {}"
+                        .format(label, os.path.basename(file_path),
+                                error))
+    operator.report({'ERROR'}, "Failed to import all {} {} file(s)"
+                    .format(num_files, label))
+    return {'CANCELLED'}
 
 
 class REMT_PT_Import(bpy.types.Panel):
@@ -54,6 +131,11 @@ class REMT_PT_Import(bpy.types.Panel):
                             text="Import",
                             icon="IMPORT")
 
+            row = layout.row()
+            row.operator("remt.md3_import_multiple",
+                         text="Import Multiple...",
+                         icon="IMPORT")
+
         elif context.scene.remt_import_format == "MDC":
 
             row = layout.row()
@@ -64,6 +146,11 @@ class REMT_PT_Import(bpy.types.Panel):
             row.operator("remt.mdc_importer",
                             text="Import",
                             icon="IMPORT")
+
+            row = layout.row()
+            row.operator("remt.mdc_import_multiple",
+                         text="Import Multiple...",
+                         icon="IMPORT")
 
         elif context.scene.remt_import_format == "MDS":
 
@@ -79,6 +166,11 @@ class REMT_PT_Import(bpy.types.Panel):
             row.operator("remt.mds_importer",
                             text="Import",
                             icon="IMPORT")
+
+            row = layout.row()
+            row.operator("remt.mds_import_multiple",
+                         text="Import Multiple...",
+                         icon="IMPORT")
 
         elif context.scene.remt_import_format == "MDM/MDX":
 
@@ -99,6 +191,11 @@ class REMT_PT_Import(bpy.types.Panel):
                             text="Import",
                             icon="IMPORT")
 
+            row = layout.row()
+            row.operator("remt.mdmmdx_import_multiple",
+                         text="Import Multiple MDM...",
+                         icon="IMPORT")
+
         elif context.scene.remt_import_format == "TAG":
 
             row = layout.row()
@@ -109,6 +206,11 @@ class REMT_PT_Import(bpy.types.Panel):
             row.operator("remt.tag_importer",
                             text="Import",
                             icon="IMPORT")
+
+            row = layout.row()
+            row.operator("remt.tag_import_multiple",
+                         text="Import Multiple...",
+                         icon="IMPORT")
 
         else:
 
@@ -434,6 +536,132 @@ class REMT_OT_TAGImport(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class REMT_OT_MD3ImportMultiple(bpy.types.Operator, ImportHelper):
+    """Import multiple MD3 files into separate collections."""
+
+    bl_idname = "remt.md3_import_multiple"
+    bl_label = "Import Multiple MD3 Files"
+    bl_description = "Import multiple MD3 files into Blender"
+
+    filename_ext = ".md3"
+    filter_glob: StringProperty(default="*.md3", options={'HIDDEN'})
+    directory: StringProperty(subtype='DIR_PATH',
+                              options={'SKIP_SAVE', 'HIDDEN'})
+    files: CollectionProperty(name="File Path",
+                              type=bpy.types.OperatorFileListElement)
+
+    def execute(self, context):
+
+        import rtcw_et_model_tools.md3.facade as md3_facade_m
+
+        return _import_many(
+            self, "MD3", _selected_paths(self),
+            lambda file_path: md3_facade_m.read(file_path, 0))
+
+
+class REMT_OT_MDCImportMultiple(bpy.types.Operator, ImportHelper):
+    """Import multiple MDC files into separate collections."""
+
+    bl_idname = "remt.mdc_import_multiple"
+    bl_label = "Import Multiple MDC Files"
+    bl_description = "Import multiple MDC files into Blender"
+
+    filename_ext = ".mdc"
+    filter_glob: StringProperty(default="*.mdc", options={'HIDDEN'})
+    directory: StringProperty(subtype='DIR_PATH',
+                              options={'SKIP_SAVE', 'HIDDEN'})
+    files: CollectionProperty(name="File Path",
+                              type=bpy.types.OperatorFileListElement)
+
+    def execute(self, context):
+
+        import rtcw_et_model_tools.mdc.facade as mdc_facade_m
+
+        return _import_many(
+            self, "MDC", _selected_paths(self),
+            lambda file_path: mdc_facade_m.read(file_path, 0))
+
+
+class REMT_OT_MDSImportMultiple(bpy.types.Operator, ImportHelper):
+    """Import multiple MDS files into separate collections."""
+
+    bl_idname = "remt.mds_import_multiple"
+    bl_label = "Import Multiple MDS Files"
+    bl_description = "Import multiple MDS files into Blender"
+
+    filename_ext = ".mds"
+    filter_glob: StringProperty(default="*.mds", options={'HIDDEN'})
+    directory: StringProperty(subtype='DIR_PATH',
+                              options={'SKIP_SAVE', 'HIDDEN'})
+    files: CollectionProperty(name="File Path",
+                              type=bpy.types.OperatorFileListElement)
+
+    def execute(self, context):
+
+        import rtcw_et_model_tools.mds.facade as mds_facade_m
+
+        bind_frame = context.scene.remt_mds_bind_frame
+        return _import_many(
+            self, "MDS", _selected_paths(self),
+            lambda file_path: mds_facade_m.read(file_path, bind_frame))
+
+
+class REMT_OT_MDMMDXImportMultiple(bpy.types.Operator, ImportHelper):
+    """Import multiple MDM files using the configured MDX animation."""
+
+    bl_idname = "remt.mdmmdx_import_multiple"
+    bl_label = "Import Multiple MDM Files"
+    bl_description = ("Import multiple MDM files using the MDX filepath "
+                      "configured in the Import panel")
+
+    filename_ext = ".mdm"
+    filter_glob: StringProperty(default="*.mdm", options={'HIDDEN'})
+    directory: StringProperty(subtype='DIR_PATH',
+                              options={'SKIP_SAVE', 'HIDDEN'})
+    files: CollectionProperty(name="File Path",
+                              type=bpy.types.OperatorFileListElement)
+
+    def execute(self, context):
+
+        import rtcw_et_model_tools.mdmmdx.facade as mdmmdx_facade_m
+
+        mdx_file_path = context.scene.remt_mdx_import_path
+        mdx_file_path = bpy.path.abspath(mdx_file_path)
+
+        if not mdx_file_path or not os.path.isfile(mdx_file_path):
+            self.report({'ERROR'},
+                        "MDX filepath not found; set it in the Import panel")
+            return {'CANCELLED'}
+
+        bind_frame = context.scene.remt_mdmmdx_bind_frame
+        return _import_many(
+            self, "MDM/MDX", _selected_paths(self),
+            lambda file_path: mdmmdx_facade_m.read(
+                file_path, mdx_file_path, bind_frame))
+
+
+class REMT_OT_TAGImportMultiple(bpy.types.Operator, ImportHelper):
+    """Import multiple TAG files into separate collections."""
+
+    bl_idname = "remt.tag_import_multiple"
+    bl_label = "Import Multiple TAG Files"
+    bl_description = "Import multiple TAG files into Blender"
+
+    filename_ext = ".tag"
+    filter_glob: StringProperty(default="*.tag", options={'HIDDEN'})
+    directory: StringProperty(subtype='DIR_PATH',
+                              options={'SKIP_SAVE', 'HIDDEN'})
+    files: CollectionProperty(name="File Path",
+                              type=bpy.types.OperatorFileListElement)
+
+    def execute(self, context):
+
+        import rtcw_et_model_tools.tag.facade as tag_facade_m
+
+        return _import_many(
+            self, "TAG", _selected_paths(self), tag_facade_m.read)
+
+
 # Registration
 # ==============================
 
@@ -444,6 +672,11 @@ classes = (
     REMT_OT_MDSImport,
     REMT_OT_MDMMDXImport,
     REMT_OT_TAGImport,
+    REMT_OT_MD3ImportMultiple,
+    REMT_OT_MDCImportMultiple,
+    REMT_OT_MDSImportMultiple,
+    REMT_OT_MDMMDXImportMultiple,
+    REMT_OT_TAGImportMultiple,
 )
 
 def register():
