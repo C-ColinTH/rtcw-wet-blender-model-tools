@@ -34,6 +34,9 @@ import rtcw_et_model_tools.common.timer as timer_m
 import rtcw_et_model_tools.common.reporter as reporter_m
 
 
+_SOURCE_NAME_KEY = "remt_source_name"
+
+
 def _collect_objects_for_export(collection):
 
     mesh_objects = []
@@ -121,7 +124,8 @@ def read(collapse_frame = -1):
 
     mdi_model = mdi_m.MDI()
 
-    mdi_model.name = active_collection.name
+    mdi_model.name = active_collection.get(_SOURCE_NAME_KEY,
+                                             active_collection.name)
     # mdi_model.root_frame = 0  # only used during import
 
     transforms = blender_util_m.build_transforms_ws(active_collection,
@@ -235,6 +239,7 @@ def write(mdi_model):
 
     collection = bpy.data.collections.new(mdi_model.name)
     bpy.context.scene.collection.children.link(collection)
+    collection[_SOURCE_NAME_KEY] = mdi_model.name
 
     armature_object = armature_m.write(mdi_model.skeleton,
                                        mdi_model.root_frame,
