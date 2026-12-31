@@ -26,6 +26,43 @@ import os
 import bpy
 
 
+def _export_frames(context, operator, label, file_path, frame_start,
+                   frame_end, write_model):
+
+    import rtcw_et_model_tools.blender.core.collection as collection_m
+    import rtcw_et_model_tools.common.timer as timer_m
+    import rtcw_et_model_tools.common.reporter as reporter_m
+
+    reporter_m.reset_state()
+
+    try:
+        if frame_start > frame_end:
+            raise ValueError("Start frame must not be greater than end frame")
+
+        timer = timer_m.Timer()
+        reporter_m.info("{} export started: frames {}..{}"
+                        .format(label, frame_start, frame_end))
+
+        mdi_model, _ = collection_m.read(frame_start=frame_start,
+                                         frame_end=frame_end)
+        write_model(mdi_model, file_path)
+
+        time = timer.time()
+        reporter_m.info("{} export DONE (time={})".format(label, time))
+
+        num_warnings = len(reporter_m.get_warnings())
+        reporter_m.info("Number of warnings: {}".format(num_warnings))
+        operator.report({'INFO'}, "{} export DONE (frames {}..{})"
+                        .format(label, frame_start, frame_end))
+
+    except Exception as error:
+        reporter_m.exception(error)
+        operator.report({'ERROR'}, error.__str__())
+        return {'CANCELLED'}
+
+    return {'FINISHED'}
+
+
 class REMT_PT_Export(bpy.types.Panel):
     """Panel for export operations.
     """
@@ -50,9 +87,14 @@ class REMT_PT_Export(bpy.types.Panel):
                     "remt_md3_export_path")
 
             row = layout.row()
+            row.operator("remt.md3_export_current_frame",
+                         text="Export Current Frame",
+                         icon="EXPORT")
+
+            row = layout.row()
             row.operator("remt.md3_exporter",
-                            text="Export",
-                            icon="EXPORT")
+                         text="Export Custom Range...",
+                         icon="EXPORT")
 
         elif context.scene.remt_export_format == "MDC":
 
@@ -61,9 +103,14 @@ class REMT_PT_Export(bpy.types.Panel):
                     "remt_mdc_export_path")
 
             row = layout.row()
+            row.operator("remt.mdc_export_current_frame",
+                         text="Export Current Frame",
+                         icon="EXPORT")
+
+            row = layout.row()
             row.operator("remt.mdc_exporter",
-                            text="Export",
-                            icon="EXPORT")
+                         text="Export Custom Range...",
+                         icon="EXPORT")
 
         elif context.scene.remt_export_format == "MDS":
 
@@ -115,114 +162,130 @@ class REMT_PT_Export(bpy.types.Panel):
             pass
 
 
-class REMT_OT_MD3Export(bpy.types.Operator):
-    """Operator for exporting to MD3 file format.
-    """
+class REMT_OT_MD3ExportCurrentFrame(bpy.types.Operator):
+    """Export the current MD3 state as one static frame."""
 
-    bl_idname = "remt.md3_exporter"
-    bl_label = "Export to MD3 file format"
-    bl_description = "Export to MD3 file format"
-
-    @staticmethod
-    def _parse_input(context):
-
-        md3_file_path = context.scene.remt_md3_export_path
-        md3_file_path = bpy.path.abspath(md3_file_path)
-
-        return md3_file_path
+    bl_idname = "remt.md3_export_current_frame"
+    bl_label = "Export MD3 Current Frame"
+    bl_description = "Export the current evaluated state as a one-frame MD3"
 
     def execute(self, context):
-        """Export to MD3 file format.
-        """
 
         import rtcw_et_model_tools.md3.facade as md3_facade_m
-        import rtcw_et_model_tools.mdi.mdi as mdi_m
-        import rtcw_et_model_tools.blender.core.collection as collection_m
-        import rtcw_et_model_tools.common.timer as timer_m
-        import rtcw_et_model_tools.common.reporter as reporter_m
 
-        reporter_m.reset_state()
+        file_path = bpy.path.abspath(context.scene.remt_md3_export_path)
+        frame = context.scene.frame_current
+        return _export_frames(context, self, "MD3", file_path,
+                              frame, frame, md3_facade_m.write)
 
-        try:
 
-            md3_file_path = self._parse_input(context)
+class REMT_OT_MD3Export(bpy.types.Operator):
+    """Operator for exporting a custom MD3 frame range."""
 
-            timer = timer_m.Timer()
-            reporter_m.info("MD3 export started ...")
+    bl_idname = "remt.md3_exporter"
+    bl_label = "Export MD3 Custom Range"
+    bl_description = "Export an inclusive custom frame range to MD3"
 
-            mdi_model, _ = collection_m.read()
-            md3_facade_m.write(mdi_model, md3_file_path)
+    range_start: bpy.props.IntProperty(
+        name="Start Frame", description="First frame to export", default=1,
+        options={'SKIP_SAVE'})
+    range_end: bpy.props.IntProperty(
+        name="End Frame", description="Last frame to export", default=1,
+        options={'SKIP_SAVE'})
 
-            time = timer.time()
-            reporter_m.info("MD3 export DONE (time={})".format(time))
+    def invoke(self, context, event):
 
-            num_warnings = len(reporter_m.get_warnings())
-            reporter_m.info("Number of warnings: {}".format(num_warnings))
+        self.range_start = context.scene.frame_start
+        self.range_end = context.scene.frame_end
+        return context.window_manager.invoke_props_dialog(
+            self, title="Export MD3 Custom Range", confirm_text="Export")
 
-            self.report({'INFO'}, "MD3 export DONE")
+    def draw(self, context):
 
-        except Exception as error:
+        layout = self.layout
+        layout.prop(self, "range_start")
+        layout.prop(self, "range_end")
 
-            reporter_m.exception(error)
-            self.report({'ERROR'}, error.__str__())
-            return {'CANCELLED'}
+    def execute(self, context):
 
-        return {'FINISHED'}
+        import rtcw_et_model_tools.md3.facade as md3_facade_m
+
+        scene = context.scene
+        if self.properties.is_property_set("range_start"):
+            frame_start = self.range_start
+        else:
+            frame_start = scene.frame_start
+        if self.properties.is_property_set("range_end"):
+            frame_end = self.range_end
+        else:
+            frame_end = scene.frame_end
+
+        file_path = bpy.path.abspath(scene.remt_md3_export_path)
+        return _export_frames(context, self, "MD3", file_path,
+                              frame_start, frame_end, md3_facade_m.write)
+
+
+class REMT_OT_MDCExportCurrentFrame(bpy.types.Operator):
+    """Export the current MDC state as one static frame."""
+
+    bl_idname = "remt.mdc_export_current_frame"
+    bl_label = "Export MDC Current Frame"
+    bl_description = "Export the current evaluated state as a one-frame MDC"
+
+    def execute(self, context):
+
+        import rtcw_et_model_tools.mdc.facade as mdc_facade_m
+
+        file_path = bpy.path.abspath(context.scene.remt_mdc_export_path)
+        frame = context.scene.frame_current
+        return _export_frames(context, self, "MDC", file_path,
+                              frame, frame, mdc_facade_m.write)
 
 
 class REMT_OT_MDCExport(bpy.types.Operator):
-    """Operator for exporting to MDC file format.
-    """
+    """Operator for exporting a custom MDC frame range."""
 
     bl_idname = "remt.mdc_exporter"
-    bl_label = "Export to MDC file format"
-    bl_description = "Export to MDC file format"
+    bl_label = "Export MDC Custom Range"
+    bl_description = "Export an inclusive custom frame range to MDC"
 
-    @staticmethod
-    def _parse_input(context):
+    range_start: bpy.props.IntProperty(
+        name="Start Frame", description="First frame to export", default=1,
+        options={'SKIP_SAVE'})
+    range_end: bpy.props.IntProperty(
+        name="End Frame", description="Last frame to export", default=1,
+        options={'SKIP_SAVE'})
 
-        mdc_file_path = context.scene.remt_mdc_export_path
-        mdc_file_path = bpy.path.abspath(mdc_file_path)
+    def invoke(self, context, event):
 
-        return mdc_file_path
+        self.range_start = context.scene.frame_start
+        self.range_end = context.scene.frame_end
+        return context.window_manager.invoke_props_dialog(
+            self, title="Export MDC Custom Range", confirm_text="Export")
+
+    def draw(self, context):
+
+        layout = self.layout
+        layout.prop(self, "range_start")
+        layout.prop(self, "range_end")
 
     def execute(self, context):
-        """Export to MDC file format.
-        """
 
         import rtcw_et_model_tools.mdc.facade as mdc_facade_m
-        import rtcw_et_model_tools.mdi.mdi as mdi_m
-        import rtcw_et_model_tools.blender.core.collection as collection_m
-        import rtcw_et_model_tools.common.timer as timer_m
-        import rtcw_et_model_tools.common.reporter as reporter_m
 
-        reporter_m.reset_state()
+        scene = context.scene
+        if self.properties.is_property_set("range_start"):
+            frame_start = self.range_start
+        else:
+            frame_start = scene.frame_start
+        if self.properties.is_property_set("range_end"):
+            frame_end = self.range_end
+        else:
+            frame_end = scene.frame_end
 
-        try:
-
-            mdc_file_path = self._parse_input(context)
-
-            timer = timer_m.Timer()
-            reporter_m.info("MDC export started ...")
-
-            mdi_model, _ = collection_m.read()
-            mdc_facade_m.write(mdi_model, mdc_file_path)
-
-            time = timer.time()
-            reporter_m.info("MDC export DONE (time={})".format(time))
-
-            num_warnings = len(reporter_m.get_warnings())
-            reporter_m.info("Number of warnings: {}".format(num_warnings))
-
-            self.report({'INFO'}, "MDC export DONE")
-
-        except Exception as error:
-
-            reporter_m.exception(error)
-            self.report({'ERROR'}, error.__str__())
-            return {'CANCELLED'}
-
-        return {'FINISHED'}
+        file_path = bpy.path.abspath(scene.remt_mdc_export_path)
+        return _export_frames(context, self, "MDC", file_path,
+                              frame_start, frame_end, mdc_facade_m.write)
 
 
 class REMT_OT_MDSExport(bpy.types.Operator):
@@ -413,7 +476,9 @@ class REMT_OT_TAGExport(bpy.types.Operator):
 
 classes = (
     REMT_PT_Export,
+    REMT_OT_MD3ExportCurrentFrame,
     REMT_OT_MD3Export,
+    REMT_OT_MDCExportCurrentFrame,
     REMT_OT_MDCExport,
     REMT_OT_MDSExport,
     REMT_OT_MDMMDXExport,

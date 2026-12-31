@@ -117,7 +117,7 @@ def _collect_objects_for_export(collection):
 
     return (mesh_objects, armature_object, arrow_objects)
 
-def read(collapse_frame = -1):
+def read(collapse_frame = -1, frame_start = None, frame_end = None):
     """Reads a collection from active blender collection and converts to MDI.
 
     Args:
@@ -130,8 +130,10 @@ def read(collapse_frame = -1):
         mdi_model (MDI): MDI object.
     """
 
-    frame_start = bpy.context.scene.frame_start
-    frame_end = bpy.context.scene.frame_end
+    if frame_start is None:
+        frame_start = bpy.context.scene.frame_start
+    if frame_end is None:
+        frame_end = bpy.context.scene.frame_end
 
     if collapse_frame >= 0:
 
@@ -249,6 +251,36 @@ def read(collapse_frame = -1):
 
     return (mdi_model, collapse_frame)
 
+
+def _ensure_scene_frame_range(num_frames):
+    """Ensure the scene covers zero-based frames written by the importer."""
+
+    if num_frames <= 1:
+        return
+
+    scene = bpy.context.scene
+    required_start = 0
+    required_end = num_frames - 1
+
+    if scene.frame_start <= required_start and \
+       scene.frame_end >= required_end and scene.frame_step == 1:
+        return
+
+    old_start = scene.frame_start
+    old_end = scene.frame_end
+    old_step = scene.frame_step
+
+    scene.frame_start = required_start
+    scene.frame_end = required_end
+    scene.frame_step = 1
+
+    reporter_m.info(
+        "Adjusted scene frame range from {}..{} (step {}) to {}..{} "
+        "to cover the imported {}-frame animation."
+        .format(old_start, old_end, old_step,
+                required_start, required_end, num_frames))
+
+
 def write(mdi_model):
     """Converts MDI model and writes it to a new collection in blender.
 
@@ -279,6 +311,9 @@ def write(mdi_model):
     for num_tag in range(len(mdi_model.tags)):
 
         arrow_m.write(mdi_model, num_tag, collection, armature_object)
+
+    num_frames = mdi_m.MDIBoundingVolume.calc_num_frames(mdi_model)
+    _ensure_scene_frame_range(num_frames)
 
     # set frame to avoid a blender bug
     # without this the model will show up in a different frame after import
