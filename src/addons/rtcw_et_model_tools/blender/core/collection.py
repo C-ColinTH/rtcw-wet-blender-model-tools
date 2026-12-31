@@ -37,6 +37,34 @@ import rtcw_et_model_tools.common.reporter as reporter_m
 _SOURCE_NAME_KEY = "remt_source_name"
 
 
+def _resolve_model_collection():
+
+    active_collection = \
+        bpy.context.view_layer.active_layer_collection.collection
+
+    if active_collection.get(_SOURCE_NAME_KEY) is not None:
+        return active_collection
+
+    candidates = [
+        collection for collection in active_collection.children_recursive
+        if collection.get(_SOURCE_NAME_KEY) is not None
+    ]
+
+    if len(candidates) == 1:
+        reporter_m.info("Using source model collection: {}"
+                        .format(candidates[0].name))
+        return candidates[0]
+
+    if len(candidates) > 1:
+        names = ", ".join(collection.name for collection in candidates)
+        raise Exception(
+            "Multiple source model collections found under '{}': {}. "
+            "Activate the collection to export in the Outliner."
+            .format(active_collection.name, names))
+
+    return active_collection
+
+
 def _collect_objects_for_export(collection):
 
     mesh_objects = []
@@ -115,25 +143,24 @@ def read(collapse_frame = -1):
         if frame_start > 0:
             collapse_frame = collapse_frame - frame_start
 
-    active_collection = \
-        bpy.context.view_layer.active_layer_collection.collection
+    model_collection = _resolve_model_collection()
 
     timer = timer_m.Timer()
     reporter_m.info("Reading collection: {} ..."
-        .format(active_collection.name))
+        .format(model_collection.name))
 
     mdi_model = mdi_m.MDI()
 
-    mdi_model.name = active_collection.get(_SOURCE_NAME_KEY,
-                                             active_collection.name)
+    mdi_model.name = model_collection.get(_SOURCE_NAME_KEY,
+                                           model_collection.name)
     # mdi_model.root_frame = 0  # only used during import
 
-    transforms = blender_util_m.build_transforms_ws(active_collection,
+    transforms = blender_util_m.build_transforms_ws(model_collection,
                                                     frame_start,
                                                     frame_end)
 
     mesh_objects, armature_object, arrow_objects = \
-        _collect_objects_for_export(active_collection)
+        _collect_objects_for_export(model_collection)
 
     # mdi surfaces
     for mesh_object in mesh_objects:
